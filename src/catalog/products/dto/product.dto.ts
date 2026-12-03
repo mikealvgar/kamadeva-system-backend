@@ -23,6 +23,7 @@ export class ProductDto {
   @ApiProperty({ example: '7501234567890', required: false }) barcode?: string;
   @ApiProperty({ type: ProductBrandRefDto, nullable: true }) marca!: ProductBrandRefDto | null;
   @ApiProperty({ format: 'uuid', nullable: true, required: false }) marcaId?: string | null;
+  @ApiProperty({ type: String, nullable: true, example: 'M' }) talla!: string | null;
   @ApiProperty({ type: [SizeRefDto] }) tallas!: SizeRefDto[];
   @ApiProperty({ type: String, nullable: true, example: '780.25' }) precioCompra!: string | null;
   @ApiProperty({ example: '1250.50' }) precioVenta!: string;

@@ -11,6 +11,7 @@ function makeProduct(overrides: Partial<ProductDto> = {}): ProductDto {
     codigoBarras: '0075012345678',
     marca: { id: 'm1', descripcion: 'Lelo' },
     marcaId: 'm1',
+    talla: null,
     tallas: [],
     precioCompra: '450.50',
     precioVenta: '899.00',

@@ -126,9 +126,8 @@ export class ProductsController {
   @HttpCode(204)
   @Roles('ADMIN')
   @ApiParam({ name: 'id', format: 'uuid' })
-  @ApiNoContentResponse({ description: 'Producto eliminado' })
+  @ApiNoContentResponse({ description: 'Producto desactivado' })
   @ApiNotFoundResponse({ description: 'Producto inexistente' })
-  @ApiConflictResponse({ description: 'El producto tiene registros asociados' })
   delete(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ): Promise<void> {

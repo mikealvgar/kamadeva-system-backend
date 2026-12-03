@@ -156,6 +156,7 @@ model Product {
   codigoBarras     String   @unique
   nombre           String
   descripcion      String?
+  talla            String?
   imageUrl         String?
   precioVenta      Decimal  @db.Decimal(12, 2)
   precioCompra     Decimal? @db.Decimal(12, 2)

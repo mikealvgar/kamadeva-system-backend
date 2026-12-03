@@ -32,6 +32,7 @@ const productSelect = {
   id: true,
   nombre: true,
   descripcion: true,
+  talla: true,
   codigoBarras: true,
   marcaId: true,
   marca: { select: { id: true, descripcion: true } },
@@ -104,6 +105,7 @@ export class ProductsService {
       const data: Prisma.ProductUncheckedCreateInput = {
         nombre,
         descripcion: (dto.descripcion ?? dto.description)?.trim() || null,
+        talla: dto.talla?.trim() || null,
         codigoBarras: dto.codigoBarras.trim().toUpperCase(),
         marcaId: marcaId ?? null,
         precioCompra:
@@ -317,6 +319,7 @@ export class ProductsService {
     }
     const desc = dto.descripcion !== undefined ? dto.descripcion : dto.description;
     if (desc !== undefined) data.descripcion = desc?.trim() || null;
+    if (dto.talla !== undefined) data.talla = dto.talla?.trim() || null;
     if (dto.codigoBarras !== undefined) {
       if (typeof dto.codigoBarras !== 'string' || !dto.codigoBarras.trim()) {
         throw new BadRequestException('El código de barras es obligatorio');
@@ -410,7 +413,11 @@ export class ProductsService {
 
   async delete(id: string): Promise<void> {
     try {
-      await this.prisma.product.delete({ where: { id }, select: { id: true } });
+      await this.prisma.product.update({
+        where: { id },
+        data: { activo: false },
+        select: { id: true },
+      });
     } catch (error) {
       this.rethrow(error);
     }
@@ -480,6 +487,7 @@ export class ProductsService {
       marca: product.marca,
       brand: product.marca?.descripcion ?? null,
       marcaId: product.marcaId,
+      talla: product.talla,
       tallas: [],
       precioCompra: product.precioCompra?.toFixed(2) ?? null,
       precioVenta: product.precioVenta.toFixed(2),
