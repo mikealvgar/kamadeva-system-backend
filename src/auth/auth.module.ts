@@ -8,6 +8,7 @@ import { UsersModule } from '../users/users.module.js';
 import { JwtStrategy } from './strategies/jwt-strategy.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import { RolesGuard } from './guards/roles.guard.js';
+import { PermissionsGuard } from './guards/permissions.guard.js';
 
 @Module({
   imports: [
@@ -26,8 +27,14 @@ import { RolesGuard } from './guards/roles.guard.js';
       }),
     }),
   ],
-  providers: [AuthService, JwtStrategy, JwtAuthGuard, RolesGuard],
+  providers: [
+    AuthService,
+    JwtStrategy,
+    JwtAuthGuard,
+    RolesGuard,
+    PermissionsGuard,
+  ],
   controllers: [AuthController],
-  exports: [JwtAuthGuard, RolesGuard, PassportModule],
+  exports: [JwtAuthGuard, RolesGuard, PermissionsGuard, PassportModule],
 })
 export class AuthModule {}

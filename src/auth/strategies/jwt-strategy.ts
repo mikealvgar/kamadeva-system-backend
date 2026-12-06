@@ -6,6 +6,10 @@ import { UsersService } from '../../users/users.service.js';
 import { JwtPayload } from '../types/jwt-payload.type.js';
 import { isUUID } from 'class-validator';
 import { isRoleName } from '../../roles/role-names.js';
+import {
+  normalizeAllowedSections,
+  normalizeTemporaryPermissions,
+} from '../../users/dto/temporary-permission.dto.js';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
@@ -43,6 +47,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
 
     const rolNombre =
       user.rol?.activo && isRoleName(user.rol.nombre) ? user.rol.nombre : null;
+    const roles = rolNombre ? [rolNombre] : [];
 
     return {
       id: user.id,
@@ -50,7 +55,12 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       name: user.nombre,
       nombre: user.nombre,
       rol: rolNombre,
-      roles: rolNombre ? [rolNombre] : [],
+      roles,
+      hasAdmin: roles.includes('ADMIN'),
+      seccionesPermitidas: normalizeAllowedSections(user.seccionesPermitidas),
+      permisosTemporales: normalizeTemporaryPermissions(
+        user.permisosTemporales,
+      ),
     };
   }
 }

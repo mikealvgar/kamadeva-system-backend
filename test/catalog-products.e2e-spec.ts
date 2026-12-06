@@ -15,6 +15,7 @@ interface ProductResponse {
   descripcion: string | null;
   codigoBarras: string;
   marca: { id: string; descripcion: string } | null;
+  talla: string | null;
   tallas: Array<{ id: string; nombre: string }>;
   precioCompra: string | null;
   precioVenta: string;
@@ -162,6 +163,7 @@ describe('Products HTTP + PostgreSQL', () => {
     const product = await create({
       articulo: ' Anillo de plata ',
       descripcion: ' Talla 8 ',
+      talla: ' M ',
       codigoBarras: ' an-r-001 ',
       marca: ' Kamadeva ',
       tallaIds: [sizes.s5.id, sizes.s6.id, sizes.s7.id],
@@ -174,6 +176,7 @@ describe('Products HTTP + PostgreSQL', () => {
       id: expect.any(String),
       articulo: 'Anillo de plata',
       descripcion: 'Talla 8',
+      talla: 'M',
       codigoBarras: 'AN-R-001',
       marca: { id: expect.any(String), descripcion: 'KAMADEVA' },
       tallas: [],
@@ -192,6 +195,7 @@ describe('Products HTTP + PostgreSQL', () => {
     });
     expect(stored).toMatchObject({
       nombre: product.articulo,
+      talla: 'M',
       codigoBarras: product.codigoBarras,
     });
     expect(stored).not.toHaveProperty('stock');
@@ -256,6 +260,7 @@ describe('Products HTTP + PostgreSQL', () => {
   it('normalizes blank optional fields to public nulls and an empty size list to []', async () => {
     const product = await create({
       descripcion: ' ',
+      talla: ' ',
       marca: ' ',
       tallaIds: [],
       precioCompra: 0,
@@ -263,12 +268,15 @@ describe('Products HTTP + PostgreSQL', () => {
     });
     expect(product).toMatchObject({
       descripcion: null,
+      talla: null,
       marca: null,
       tallas: [],
       precioCompra: '0.00',
       precioVenta: '0.01',
     });
-    expect((await create()).tallas).toEqual([]);
+    const plain = await create();
+    expect(plain.talla).toBeNull();
+    expect(plain.tallas).toEqual([]);
   });
 
   it('creates products without a category and filters them', async () => {
@@ -358,6 +366,9 @@ describe('Products HTTP + PostgreSQL', () => {
       { descripcion: 'x'.repeat(501) },
       { codigoBarras: 'x'.repeat(65) },
       { marca: 'x'.repeat(101) },
+      { talla: 123 },
+      { talla: ['CH'] },
+      { talla: 'x'.repeat(101) },
       { tallas: ['8'] },
       { tallaIds: ['8'] },
       { tallaIds: sizes.s5.id },
@@ -519,6 +530,7 @@ describe('Products HTTP + PostgreSQL', () => {
   it('updates public fields and category, preserves stock and rejects invalid patches', async () => {
     const product = await create({
       codigoBarras: '111',
+      talla: 'CH',
       marca: 'Original',
       tallaIds: [sizes.s7.id],
       precioCompra: 10,
@@ -537,6 +549,7 @@ describe('Products HTTP + PostgreSQL', () => {
       .send({
         articulo: ' Artículo nuevo ',
         descripcion: ' ',
+        talla: ' G ',
         codigoBarras: ' new-code ',
         marca: '',
         tallaIds: [],
@@ -549,6 +562,7 @@ describe('Products HTTP + PostgreSQL', () => {
     expect(response.body).toMatchObject({
       articulo: 'Artículo nuevo',
       descripcion: null,
+      talla: 'G',
       codigoBarras: 'NEW-CODE',
       marca: null,
       tallas: [],
@@ -558,6 +572,12 @@ describe('Products HTTP + PostgreSQL', () => {
       activo: false,
       existencias: '1.001',
     });
+    const cleared = await http()
+      .patch(target)
+      .set('Authorization', tokens.admin!)
+      .send({ talla: null })
+      .expect(200);
+    expect(cleared.body.talla).toBeNull();
     for (const body of [
       {},
       { codigoBarras: null },
@@ -566,6 +586,7 @@ describe('Products HTTP + PostgreSQL', () => {
       { precioVenta: null },
       { isActive: null },
       { isActive: 'false' },
+      { talla: 123 },
       { tallas: ['8'] },
       { stock: -1 },
       { stock: 1.0001 },
@@ -581,7 +602,7 @@ describe('Products HTTP + PostgreSQL', () => {
     expect(
       (await http().get(target).set('Authorization', tokens.admin!).expect(200))
         .body,
-    ).toEqual(response.body);
+    ).toEqual(cleared.body);
   });
 
   it('rejects duplicate barcode updates without changing the product', async () => {
@@ -607,7 +628,7 @@ describe('Products HTTP + PostgreSQL', () => {
   });
 
   it.each(['quote', 'sale', 'movement'] as const)(
-    'blocks deletion with %s references',
+    'deactivates product with %s references instead of deleting it',
     async (reference) => {
       const product = await create();
       if (reference === 'movement') {
@@ -659,22 +680,31 @@ describe('Products HTTP + PostgreSQL', () => {
       await http()
         .delete(`${base}/${product.id}`)
         .set('Authorization', tokens.admin!)
-        .expect(409);
+        .expect(204)
+        .expect('');
       expect(
         await prisma.product.findUnique({ where: { id: product.id } }),
-      ).not.toBeNull();
+      ).toMatchObject({ id: product.id, activo: false });
     },
   );
 
-  it('deletes an unreferenced product with no body and returns 404 on repetition', async () => {
+  it('deactivates an unreferenced product with no body (idempotent) and returns 404 for missing id', async () => {
     const product = await create();
     await http()
       .delete(`${base}/${product.id}`)
       .set('Authorization', tokens.admin!)
       .expect(204)
       .expect('');
+    expect(
+      await prisma.product.findUnique({ where: { id: product.id } }),
+    ).toMatchObject({ id: product.id, activo: false });
     await http()
       .delete(`${base}/${product.id}`)
+      .set('Authorization', tokens.admin!)
+      .expect(204)
+      .expect('');
+    await http()
+      .delete(`${base}/${randomUUID()}`)
       .set('Authorization', tokens.admin!)
       .expect(404);
   });
@@ -834,7 +864,7 @@ describe('Products HTTP + PostgreSQL', () => {
       [`${base}/{id}`, 'get', ['200', '400', '401', '403', '404']],
       [`${base}/{id}/movimientos`, 'get', ['200', '400', '401', '403', '404']],
       [`${base}/{id}`, 'patch', ['200', '400', '401', '403', '404', '409']],
-      [`${base}/{id}`, 'delete', ['204', '400', '401', '403', '404', '409']],
+      [`${base}/{id}`, 'delete', ['204', '400', '401', '403', '404']],
       [
         `${base}/{id}/image`,
         'post',

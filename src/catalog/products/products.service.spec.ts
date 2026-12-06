@@ -1,5 +1,9 @@
+import 'reflect-metadata';
+import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { CreateProductDto } from './dto/create-product.dto.js';
+import { UpdateProductDto } from './dto/update-product.dto.js';
 import { ProductsService } from './products.service.js';
 
 describe('ProductsService', () => {
@@ -33,6 +37,7 @@ describe('ProductsService', () => {
     id: 'product',
     nombre: 'Anillo',
     descripcion: null,
+    talla: null,
     codigoBarras: 'SKU',
     marcaId: null,
     marca: null,
@@ -100,6 +105,7 @@ describe('ProductsService', () => {
       existenciaMinima: null,
       categoriaId: 'category',
       descripcion: null,
+      talla: null,
       codigoBarras: 'SKU',
       marcaId: 'brand-id',
       precioCompra: new Prisma.Decimal(0),
@@ -117,6 +123,7 @@ describe('ProductsService', () => {
       marca: null,
       marcaId: null,
       brand: null,
+      talla: null,
       tallas: [],
       precioCompra: null,
       precioVenta: '0.10',
@@ -252,7 +259,7 @@ describe('ProductsService', () => {
     'reports missing product in %s',
     async (method) => {
       prisma.product.findUnique.mockResolvedValue(null);
-      prisma.product.delete.mockRejectedValue(error('P2025'));
+      prisma.product.update.mockRejectedValue(error('P2025'));
       await expect(service[method]('missing')).rejects.toMatchObject({
         status: 404,
       });
@@ -355,15 +362,16 @@ describe('ProductsService', () => {
     });
   });
 
-  it('deletes without a body and maps restrictive references to 409', async () => {
+  it('deactivates product without a body and maps missing product to 404', async () => {
     await expect(service.delete('product')).resolves.toBeUndefined();
-    expect(prisma.product.delete).toHaveBeenCalledWith({
+    expect(prisma.product.update).toHaveBeenCalledWith({
       where: { id: 'product' },
+      data: { activo: false },
       select: { id: true },
     });
-    prisma.product.delete.mockRejectedValue(error('P2003'));
+    prisma.product.update.mockRejectedValue(error('P2025'));
     await expect(service.delete('product')).rejects.toMatchObject({
-      status: 409,
+      status: 404,
     });
   });
 
@@ -436,9 +444,97 @@ describe('ProductsService', () => {
     expect(prisma.product.update).not.toHaveBeenCalled();
   });
 
+  it('maps optional talla on create, update and read', async () => {
+    prisma.product.create.mockResolvedValue({ ...product, talla: 'CH' });
+    const created = await service.create({ ...dto, talla: ' CH ' }, 'actor');
+    expect(prisma.product.create.mock.calls[0]![0].data.talla).toBe('CH');
+    expect(created.talla).toBe('CH');
+
+    prisma.product.create.mockResolvedValue({ ...product, talla: null });
+    await service.create({ ...dto, talla: '   ' }, 'actor');
+    expect(prisma.product.create.mock.calls[1]![0].data.talla).toBeNull();
+
+    prisma.product.update.mockResolvedValue({ ...product, talla: 'G' });
+    const updated = await service.update('product', { talla: ' G ' }, 'actor');
+    expect(prisma.product.update.mock.calls[0]![0].data).toEqual({ talla: 'G' });
+    expect(updated.talla).toBe('G');
+
+    prisma.product.update.mockResolvedValue({ ...product, talla: null });
+    const cleared = await service.update('product', { talla: null }, 'actor');
+    expect(prisma.product.update.mock.calls[1]![0].data).toEqual({
+      talla: null,
+    });
+    expect(cleared.talla).toBeNull();
+  });
+
   it('does not disguise infrastructure errors', async () => {
     const failure = new Error('Connection lost');
     prisma.product.create.mockRejectedValue(failure);
     await expect(service.create(dto, 'actor')).rejects.toBe(failure);
+  });
+});
+
+describe('Product DTO validation with talla', () => {
+  const pipe = new ValidationPipe({
+    whitelist: true,
+    forbidNonWhitelisted: true,
+    transform: true,
+  });
+
+  const basePayload = {
+    articulo: 'Sudadera',
+    descripcion: '',
+    codigoBarras: '23123123123',
+    stock: 3,
+    existencias: 3,
+    existenciaMinima: 5,
+    categoria: 'ROPA',
+    marca: '',
+    precioCompra: 123,
+    precioVenta: 134,
+    activo: true,
+  };
+
+  it('accepts optional string talla on CreateProductDto and UpdateProductDto', async () => {
+    const withTalla = (await pipe.transform(
+      { ...basePayload, talla: ' CH ' },
+      { type: 'body', metatype: CreateProductDto },
+    )) as CreateProductDto;
+    expect(withTalla.talla).toBe('CH');
+
+    const withoutTalla = (await pipe.transform(basePayload, {
+      type: 'body',
+      metatype: CreateProductDto,
+    })) as CreateProductDto;
+    expect(withoutTalla.talla).toBeUndefined();
+
+    const nullableTalla = (await pipe.transform(
+      { ...basePayload, talla: null },
+      { type: 'body', metatype: CreateProductDto },
+    )) as CreateProductDto;
+    expect(nullableTalla.talla).toBeNull();
+
+    const updated = (await pipe.transform(
+      { talla: ' G ' },
+      { type: 'body', metatype: UpdateProductDto },
+    )) as UpdateProductDto;
+    expect(updated.talla).toBe('G');
+
+    const cleared = (await pipe.transform(
+      { talla: null },
+      { type: 'body', metatype: UpdateProductDto },
+    )) as UpdateProductDto;
+    expect(cleared.talla).toBeNull();
+  });
+
+  it('rejects non-string or oversized talla', async () => {
+    for (const invalid of [{ talla: 123 }, { talla: ['CH'] }, { talla: 'x'.repeat(101) }]) {
+      await expect(
+        pipe.transform(
+          { ...basePayload, ...invalid },
+          { type: 'body', metatype: CreateProductDto },
+        ),
+      ).rejects.toThrow(BadRequestException);
+    }
   });
 });
