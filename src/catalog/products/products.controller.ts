@@ -38,8 +38,10 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { Roles } from '../../auth/decorators/roles.decorator.js';
+import { RequirePermissions } from '../../auth/decorators/require-permissions.decorator.js';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../auth/guards/roles.guard.js';
+import { PermissionsGuard } from '../../auth/guards/permissions.guard.js';
 import type { AuthUser } from '../../auth/types/auth-user.type.js';
 import { CreateProductDto } from './dto/create-product.dto.js';
 import { UpdateProductDto } from './dto/update-product.dto.js';
@@ -136,7 +138,9 @@ export class ProductsController {
 
   @Post(':id/image')
   @HttpCode(200)
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'VENDEDOR')
+  @UseGuards(PermissionsGuard)
+  @RequirePermissions('products.edit_image')
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiConsumes('multipart/form-data')
   @ApiBody({
